@@ -58,6 +58,7 @@ class Purgely_Settings_Page
         add_action('wp_ajax_fastly_io_update_ok', array($this, 'fastly_io_update_ok_callback'));
         add_action('wp_ajax_purge_by_url', array($this, 'fastly_purge_by_url_callback'));
         add_action('wp_ajax_test_fastly_webhooks_connection', array($this, 'test_fastly_webhooks_connection_callback'));
+        add_action('wp_ajax_fastly_sync_runtime_credentials', array($this, 'fastly_sync_runtime_credentials_callback'));
         add_action( 'admin_post_fastly_module_disable_form', array($this, 'options_page_edgemodules_submit_disable') );
     }
 
@@ -67,6 +68,60 @@ class Purgely_Settings_Page
     private function user_is_admin()
     {
         return is_user_logged_in() && in_array( 'administrator', wp_get_current_user()->roles ?? [], true );
+    }
+
+    /**
+     * Keep the Fastly General page as read-only.
+     *
+     * @return bool
+     */
+    private function is_general_read_only_mode()
+    {
+        return isset($_GET['page']) && $_GET['page'] === 'fastly';
+    }
+
+    /**
+     * Mask sensitive values, keeping only half visible.
+     *
+     * @param string $value Raw value.
+     * @return string
+     */
+    private function mask_half_value($value)
+    {
+        $value = (string) $value;
+        $length = strlen($value);
+
+        if ($length === 0) {
+            return '';
+        }
+
+        $visible = (int) ceil($length / 2);
+        return substr($value, 0, $visible) . str_repeat('*', max(0, $length - $visible));
+    }
+
+    /**
+     * Read a value from constant first, then environment.
+     *
+     * @param string $constant_name Constant key.
+     * @param string $env_name Environment key.
+     * @return string
+     */
+    private function get_runtime_secret_value($constant_name, $env_name)
+    {
+        if (defined($constant_name)) {
+            return (string) constant($constant_name);
+        }
+
+        $value = getenv($env_name);
+        if ($value !== false && $value !== null) {
+            return (string) $value;
+        }
+
+        if (isset($_ENV[$env_name])) {
+            return (string) $_ENV[$env_name];
+        }
+
+        return '';
     }
 
     function fastly_admin_notices()
@@ -241,6 +296,14 @@ class Purgely_Settings_Page
             'fastly_test_connection',
             '',
             array($this, 'fastly_test_connection_render'),
+            'fastly-settings-general',
+            'purgely-fastly_settings'
+        );
+
+        add_settings_field(
+            'fastly_sync_runtime_credentials',
+            __('Azure Vault Sync', 'purgely'),
+            array($this, 'fastly_sync_runtime_credentials_render'),
             'fastly-settings-general',
             'purgely-fastly_settings'
         );
@@ -581,6 +644,11 @@ class Purgely_Settings_Page
      */
     public function fastly_settings_callback()
     {
+        if ($this->is_general_read_only_mode()) {
+            esc_html_e('Fastly General settings are read-only on this site.', 'purgely');
+            return;
+        }
+
         esc_html_e('Please enter details related to your Fastly account. A Fastly API token and service ID are required for some operations (e.g., surrogate key and full cache purges). ', 'purgely');
     }
 
@@ -592,9 +660,22 @@ class Purgely_Settings_Page
     public function fastly_api_key_render()
     {
         $options = Purgely_Settings::get_settings();
+        $value = isset($options['fastly_api_key']) ? $options['fastly_api_key'] : '';
+
+        if ($this->is_general_read_only_mode()) {
+            ?>
+            <span><?php echo esc_html($this->mask_half_value($value)); ?></span>
+            <em><strong><?php esc_html_e('Required for surrogate key and full cache purges', 'purgely'); ?></strong></em>
+            <p class="description">
+                <?php esc_html_e('API token for the Fastly account associated with this site (masked).', 'purgely'); ?>
+            </p>
+            <?php
+            return;
+        }
+
         ?>
         <input type='text' name='fastly-settings-general[fastly_api_key]'
-               value='<?php echo esc_attr($options['fastly_api_key']); ?>' size="<?php echo esc_attr( self::INPUT_SIZE ) ?>">
+               value='<?php echo esc_attr($value); ?>' size="<?php echo esc_attr( self::INPUT_SIZE ) ?>">
         <em><strong><?php esc_html_e('Required for surrogate key and full cache purges', 'purgely'); ?></strong></em>
         <p class="description">
             <?php esc_html_e('API token for the Fastly account associated with this site.', 'purgely'); ?>
@@ -621,9 +702,22 @@ class Purgely_Settings_Page
     public function fastly_service_id_render()
     {
         $options = Purgely_Settings::get_settings();
+        $value = isset($options['fastly_service_id']) ? $options['fastly_service_id'] : '';
+
+        if ($this->is_general_read_only_mode()) {
+            ?>
+            <span><?php echo esc_html($this->mask_half_value($value)); ?></span>
+            <em><strong><?php esc_html_e('Required for surrogate key and full cache purges', 'purgely'); ?></strong></em>
+            <p class="description">
+                <?php esc_html_e('Fastly service ID for this site (masked).', 'purgely'); ?>
+            </p>
+            <?php
+            return;
+        }
+
         ?>
         <input type='text' name='fastly-settings-general[fastly_service_id]'
-               value='<?php echo esc_attr($options['fastly_service_id']); ?>' size="<?php echo esc_attr( self::INPUT_SIZE ) ?>">
+               value='<?php echo esc_attr($value); ?>' size="<?php echo esc_attr( self::INPUT_SIZE ) ?>">
         <em><strong><?php esc_html_e('Required for surrogate key and full cache purges', 'purgely'); ?></strong></em>
         <p class="description">
             <?php esc_html_e('Fastly service ID for this site.', 'purgely'); ?>
@@ -650,9 +744,21 @@ class Purgely_Settings_Page
     public function fastly_api_hostname_render()
     {
         $options = Purgely_Settings::get_settings();
+        $value = isset($options['fastly_api_hostname']) ? $options['fastly_api_hostname'] : '';
+
+        if ($this->is_general_read_only_mode()) {
+            ?>
+            <span><?php echo esc_html($value); ?></span>
+            <p class="description">
+                <?php esc_html_e('API endpoint for this service.', 'purgely'); ?>
+            </p>
+            <?php
+            return;
+        }
+
         ?>
         <input type='text' name='fastly-settings-general[fastly_api_hostname]'
-               value='<?php echo esc_attr($options['fastly_api_hostname']); ?>' size="<?php echo esc_attr( self::INPUT_SIZE ) ?>">
+               value='<?php echo esc_attr($value); ?>' size="<?php echo esc_attr( self::INPUT_SIZE ) ?>">
         <p class="description">
             <?php esc_html_e('API endpoint for this service.', 'purgely'); ?>
         </p>
@@ -666,6 +772,15 @@ class Purgely_Settings_Page
      */
     public function fastly_vcl_update_render()
     {
+        if ($this->is_general_read_only_mode()) {
+            ?>
+            <em class="description">
+                <?php esc_html_e('VCL update action is disabled in read-only mode.', 'purgely'); ?>
+            </em>
+            <?php
+            return;
+        }
+
         add_thickbox();
         $message = __('Make sure you have proper credentials.', 'purgely');
         $service_id = false;
@@ -788,6 +903,15 @@ class Purgely_Settings_Page
      */
     public function fastly_test_connection_render()
     {
+        if ($this->is_general_read_only_mode()) {
+            ?>
+            <em class="description">
+                <?php esc_html_e('Connection test is disabled in read-only mode.', 'purgely'); ?>
+            </em>
+            <?php
+            return;
+        }
+
         ?>
         <input type='button' class='button button-secondary' id="test-connection-btn" value="TEST CONNECTION"/>
         <em class="description" id="test-connection-response">
@@ -822,6 +946,92 @@ class Purgely_Settings_Page
             });
         </script>
         <?php
+    }
+
+    /**
+     * Render one-click sync UI for runtime-provided credentials.
+     *
+     * @return void
+     */
+    public function fastly_sync_runtime_credentials_render()
+    {
+        ?>
+        <input type='button' class='button button-secondary' id="fastly-sync-runtime-credentials-btn"
+               value="<?php echo esc_attr__('Sync credentials from Azure/Env', 'purgely'); ?>"/>
+        <em class="description" id="fastly-sync-runtime-credentials-status">
+            <?php echo esc_html__('Reads PURGELY_FASTLY_KEY, PURGELY_FASTLY_SERVICE_ID and PURGELY_API_ENDPOINT from runtime and stores them in DB.', 'purgely'); ?>
+        </em>
+        <p class="description">
+            <?php echo esc_html__('If sync fails, configure environment/Key Vault mapping first, then retry this button.', 'purgely'); ?>
+        </p>
+        <script type='text/javascript'>
+            jQuery(document).ready(function ($) {
+                jQuery('#fastly-sync-runtime-credentials-btn').click(function () {
+                    $.ajax({
+                        method: 'POST',
+                        url: '<?php echo esc_url( admin_url('admin-ajax.php') ); ?>',
+                        data: {
+                            action: 'fastly_sync_runtime_credentials',
+                            _wpnonce: '<?= wp_create_nonce('fastly_sync_runtime_credentials') ?>'
+                        },
+                        success: function (response) {
+                            var statusEl = document.getElementById('fastly-sync-runtime-credentials-status');
+                            if (statusEl) {
+                                statusEl.innerHTML = response.message;
+                            }
+                        },
+                        dataType: 'json'
+                    });
+                });
+            });
+        </script>
+        <?php
+    }
+
+    /**
+     * Sync runtime-provided credentials into DB settings.
+     *
+     * @return void
+     */
+    public function fastly_sync_runtime_credentials_callback()
+    {
+        if (!$this->user_is_admin()) {
+            return;
+        }
+
+        if (!isset($_REQUEST['_wpnonce']) || !wp_verify_nonce($_REQUEST['_wpnonce'], 'fastly_sync_runtime_credentials')) {
+            wp_die('Unauthorized access', 403);
+        }
+
+        $api_key = trim($this->get_runtime_secret_value('PURGELY_FASTLY_KEY', 'PURGELY_FASTLY_KEY'));
+        $service_id = trim($this->get_runtime_secret_value('PURGELY_FASTLY_SERVICE_ID', 'PURGELY_FASTLY_SERVICE_ID'));
+        $api_endpoint = trim($this->get_runtime_secret_value('PURGELY_API_ENDPOINT', 'PURGELY_API_ENDPOINT'));
+
+        if ($api_key === '' || $service_id === '' || $api_endpoint === '') {
+            echo wp_json_encode(array(
+                'status' => false,
+                'message' => __('Sync failed: runtime values are missing. Configure Key Vault -> environment variable mapping for PURGELY_FASTLY_KEY, PURGELY_FASTLY_SERVICE_ID and PURGELY_API_ENDPOINT, then retry.', 'purgely')
+            ));
+            die();
+        }
+
+        $current = get_option('fastly-settings-general', array());
+        if (!is_array($current)) {
+            $current = array();
+        }
+
+        $current['fastly_api_key'] = purgely_sanitize_key($api_key);
+        $current['fastly_service_id'] = purgely_sanitize_key($service_id);
+        $current['fastly_api_hostname'] = esc_url_raw($api_endpoint);
+
+        update_option('fastly-settings-general', $current);
+        Purgely_Settings::set_settings(array());
+
+        echo wp_json_encode(array(
+            'status' => true,
+            'message' => __('Successfully synced Fastly credentials from runtime and saved to database.', 'purgely')
+        ));
+        die();
     }
 
     /**
@@ -2047,7 +2257,10 @@ class Purgely_Settings_Page
                 <?php
                 settings_fields('fastly-settings-general');
                 do_settings_sections('fastly-settings-general');
-                submit_button();
+
+                if (!$this->is_general_read_only_mode()) {
+                    submit_button();
+                }
                 ?>
             </form>
         </div>
@@ -2071,7 +2284,6 @@ class Purgely_Settings_Page
                 <?php
                 settings_fields('fastly-settings-advanced');
                 do_settings_sections('fastly-settings-advanced');
-                submit_button();
                 ?>
             </form>
         </div>

@@ -14,6 +14,22 @@ The official code repository for this plugin is available here:
 
 https://github.com/fastly/WordPress-Plugin/
 
+== BB Fork: Azure Key Vault Auto-Provisioning ==
+
+This is a customized fork (`BB-fastly-plugin`). Unlike the steps below, you do **not**
+need to manually enter the API token or Service ID on a new WordPress instance -- this
+fork automatically fetches both from Azure Key Vault (via the server's managed identity)
+the moment the plugin is activated, and never touches Key Vault again after that.
+
+For full details -- prerequisites, how to install on a new site, where to change the
+vault/secret names, and how to confirm it worked -- see `AZURE-KEYVAULT-PLUGIN-GUIDE.md`
+in this plugin's folder. For how the underlying Azure resources (vault + secrets) were
+created, see `AZURE-KEYVAULT-STAGING-RUNBOOK.md`.
+
+The Advanced, Edge Modules, Image Optimization, and Webhooks admin screens are also
+intentionally hidden/limited in this fork -- only Purge by URL is exposed on the Advanced
+page. See `src/extensions/custom-fastly-overrides.php` for that logic.
+
 == Description ==
 
 Installation:

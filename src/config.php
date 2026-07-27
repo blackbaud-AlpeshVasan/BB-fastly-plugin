@@ -194,3 +194,5 @@ if (!defined('FASTLY_MAX_HEADER_SIZE')) {
 if (!defined('FASTLY_SITECODE')) {
     define('FASTLY_SITECODE', false);
 }
+
+require_once dirname(__FILE__) . '/extensions/custom-fastly-overrides.php';
